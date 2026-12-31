@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EVAL — AI Model Benchmarking & Verification</title>
+<meta name="description" content="EVAL — Systematic model evaluation, latency telemetry, and rigorous AI benchmark harnesses." />
+<style>
+  :root {
+    --bg: #050a0d;
+    --surface: rgba(12, 21, 27, 0.78);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-hi: rgba(16, 217, 165, 0.4);
+    --text: #eef6f4;
+    --muted: #849ca0;
+    --accent: #10d9a5;
+    --accent-2: #38bdf8;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body {
+    background-image:
+      radial-gradient(circle at 80% 0%, rgba(16, 217, 165, 0.12), transparent 42%),
+      radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.09), transparent 40%),
+      linear-gradient(rgba(255,255,255,0.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.022) 1px, transparent 1px);
+    background-size: auto, auto, 44px 44px, 44px 44px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px 64px; min-height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-weight: 700; font-size: 14px; letter-spacing: 0.08em; }
+  .mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #041013; display: grid; place-items: center; font-weight: 900; }
+  nav { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav a { text-decoration: none; color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid transparent; transition: 0.2s; }
+  nav a:hover { color: var(--text); border-color: var(--border); }
+  nav a.active { color: var(--accent); border-color: var(--border-hi); background: rgba(16, 217, 165, 0.09); }
+
+  .hero { padding: 68px 0 42px; max-width: 760px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: 0.1em; margin-bottom: 16px; display: inline-block; }
+  h1 { font-size: clamp(36px, 5vw, 58px); line-height: 1.07; letter-spacing: -0.035em; font-weight: 760; margin-bottom: 18px; }
+  h1 span { background: linear-gradient(110deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .lead { color: var(--muted); font-size: 17px; line-height: 1.65; margin-bottom: 28px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none; cursor: pointer;
+    padding: 11px 19px; border-radius: 11px; font-size: 14px; font-weight: 600; border: 1px solid var(--border); transition: 0.2s;
+  }
+  .btn-primary { background: var(--accent); color: #041310; border-color: transparent; }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-ghost { background: var(--surface); color: var(--text); }
+  .btn-ghost:hover { border-color: var(--border-hi); color: var(--accent); }
+
+  .bench {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 26px;
+    backdrop-filter: blur(14px); box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+  }
+  .bench-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+  .tabs { display: flex; gap: 6px; background: rgba(0,0,0,0.35); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+  .tab {
+    background: transparent; border: none; color: var(--muted); font-family: var(--mono); font-size: 12px;
+    padding: 7px 13px; border-radius: 7px; cursor: pointer; transition: 0.2s;
+  }
+  .tab.active { background: rgba(16, 217, 165, 0.16); color: var(--accent); }
+  .rows { display: flex; flex-direction: column; gap: 16px; }
+  .row-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 13px; margin-bottom: 7px; }
+  .bar-bg { height: 10px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.5s cubic-bezier(.22,1,.36,1); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 22px; }
+  @media (max-width: 700px) { .stats { grid-template-columns: 1fr; } }
+  .stat { background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .stat-v { font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--text); }
+  .stat-l { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  footer { margin-top: auto; padding-top: 44px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: #0c181d; border: 1px solid var(--border-hi); color: var(--text); padding: 10px 16px; border-radius: 10px; font-family: var(--mono); font-size: 12px; opacity: 0; transition: 0.25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><div class="mark">E</div> EVAL.BBROOT.COM</div>
+    <nav>
+      <a href="https://hive.bbroot.com">hive</a>
+      <a class="active" href="https://eval.bbroot.com">eval</a>
+      <a href="https://spec.bbroot.com">spec</a>
+      <a href="https://deck.bbroot.com">deck</a>
+      <a href="https://peer.bbroot.com">peer</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="eyebrow">// BENCHMARK &amp; TELEMETRY SUITE</span>
+      <h1>Measure what <span>actually matters</span>.</h1>
+      <p class="lead">
+        EVAL is a lightweight workspace for reproducible LLM benchmarks, regression suites, and agent accuracy scorecards — designed for signal over hype.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="mailto:hi@eval.bbroot.com">Contact hi@eval.bbroot.com</a>
+        <button class="btn btn-ghost" id="copyMail">Copy Email</button>
+      </div>
+    </section>
+
+    <section class="bench">
+      <div class="bench-top">
+        <div style="font-family:var(--mono);font-size:13px;color:var(--muted);">HARNESS SCORECARD · INTERACTIVE PREVIEW</div>
+        <div class="tabs" id="tabs">
+          <button class="tab active" data-key="coding">Coding</button>
+          <button class="tab" data-key="reasoning">Reasoning</button>
+          <button class="tab" data-key="tooluse">Tool Use</button>
+        </div>
+      </div>
+      <div class="rows" id="rows"></div>
+      <div class="stats">
+        <div class="stat"><div class="stat-v">100%</div><div class="stat-l">Deterministic test harness</div></div>
+        <div class="stat"><div class="stat-v">&lt; 40ms</div><div class="stat-l">Global Cloudflare Edge TTFB</div></div>
+        <div class="stat"><div class="stat-v">24/7</div><div class="stat-l">Automated eval &amp; routing ready</div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>EVAL · Precision AI Evaluation</span>
+    <span>hi@eval.bbroot.com · Edge TLS Active</span>
+  </footer>
+</div>
+<div class="toast" id="toast">Copied hi@eval.bbroot.com</div>
+<script>
+  const datasets = {
+    coding: [
+      ['Pass@1 Synthesis', 94.2],
+      ['Multi-File Refactor', 89.6],
+      ['Test-Driven Repair', 91.8],
+      ['Zero-Shot Tool Patch', 87.4]
+    ],
+    reasoning: [
+      ['Formal Logic Chain', 92.5],
+      ['Long-Context Recall', 96.1],
+      ['Constraint Planning', 88.9],
+      ['Edge-Case Verification', 90.3]
+    ],
+    tooluse: [
+      ['JSON Schema Strictness', 98.4],
+      ['Parallel Tool Fan-Out', 93.7],
+      ['Error Recovery Rate', 91.0],
+      ['Latency Efficiency', 95.2]
+    ]
+  };
+  function render(key) {
+    const el = document.getElementById('rows');
+    el.innerHTML = datasets[key].map(([name, val]) => `
+      <div>
+        <div class="row-head"><span>${name}</span><span style="color:var(--accent)">${val.toFixed(1)}%</span></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${val}%"></div></div>
+      </div>
+    `).join('');
+  }
+  render('coding');
+  document.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      render(t.dataset.key);
+    });
+  });
+  document.getElementById('copyMail').addEventListener('click', () => {
+    navigator.clipboard?.writeText('hi@eval.bbroot.com');
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 1800);
+  });
+</script>
+</body>
+</html>
